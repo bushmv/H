@@ -2,7 +2,6 @@ package executor
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -11,16 +10,20 @@ import (
 )
 
 type Storage struct {
-	vars    map[string]string
-	headers map[string][]string
-	json    map[string]any
+	vars           map[string]string
+	headers        map[string][]string
+	json           map[string]any
+	CompactJson    bool
+	CompactHeaders bool
 }
 
 func NewStorage() *Storage {
 	return &Storage{
-		vars:    make(map[string]string),
-		headers: make(map[string][]string),
-		json:    make(map[string]any),
+		vars:           make(map[string]string),
+		headers:        make(map[string][]string),
+		json:           make(map[string]any),
+		CompactJson:    false,
+		CompactHeaders: false,
 	}
 }
 
@@ -49,28 +52,77 @@ func (s *Storage) SetJson(data map[string]any) {
 
 func (s *Storage) Get(what string) (string, error) {
 	switch {
-	case strings.HasPrefix(what, "json"):
-		return s.getJson(what)
-	case strings.HasPrefix(what, "headers"):
+	case what == "json":
+		return s.getJsonFull()
+	case what == "headers":
+		return s.getHeaders()
+	case strings.HasPrefix(what, "json."):
+		return s.getJsonPart(what)
+	case strings.HasPrefix(what, "headers."):
 		return s.getHeader(what)
 	default:
 		return s.getVar(what)
 	}
 }
 
-func (s *Storage) getJson(what string) (string, error) {
-	if !strings.HasPrefix(what, "json") {
-		return "", errors.New("what is not json")
-	}
+func (s *Storage) getJsonFull() (string, error) {
 	var bytes []byte
 	var err error
-	if what == "json" {
-		bytes, err = json.Marshal(s.json)
-		if err != nil {
-			return "", err
-		}
-		return string(bytes), nil
+	if s.json == nil {
+		return "null", nil
+	} else if len(s.json) == 0 {
+		return "", nil
 	}
+	if s.CompactJson {
+		bytes, err = json.Marshal(s.json)
+	} else {
+		bytes, err = json.MarshalIndent(s.json, "    ", "    ")
+	}
+	if err != nil {
+		return "", err
+	}
+	return string(bytes), nil
+}
+
+func (s *Storage) getHeaders() (string, error) {
+	if len(s.headers) == 0 {
+		return "", nil
+	}
+	var sb strings.Builder
+	i := 0
+	n := len(s.headers)
+	if s.CompactHeaders {
+		for key, headers := range s.headers {
+			sb.WriteString("[")
+			sb.WriteString(key)
+			sb.WriteString(": ")
+			sb.WriteString(strings.Join(headers, ";"))
+			sb.WriteString("]")
+			if i < n-1 {
+				sb.WriteString(", ")
+				i++
+			}
+		}
+	} else {
+		sb.WriteString("\n")
+		for key, headers := range s.headers {
+			sb.WriteString("        ")
+			sb.WriteString(key)
+			sb.WriteString(": ")
+			sb.WriteString(strings.Join(headers, ","))
+			if i < n-1 {
+				sb.WriteString("\n")
+			}
+			i++
+		}
+
+	}
+	return sb.String(), nil
+}
+
+func (s *Storage) getJsonPart(what string) (string, error) {
+	var bytes []byte
+	var err error
 	parts := strings.Split(what, ".")
 	cur := s.json
 	for _, key := range parts[1 : len(parts)-1] {
@@ -89,7 +141,11 @@ func (s *Storage) getJson(what string) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("%s not found", what)
 	}
-	bytes, err = json.Marshal(el)
+	if s.CompactJson {
+		bytes, err = json.Marshal(el)
+	} else {
+		bytes, err = json.MarshalIndent(el, "    ", "    ")
+	}
 	if err != nil {
 		return "", err
 	}
@@ -99,9 +155,6 @@ func (s *Storage) getJson(what string) (string, error) {
 }
 
 func (s *Storage) getHeader(what string) (string, error) {
-	if !strings.HasPrefix(what, "headers") {
-		return "", errors.New("what is not headers")
-	}
 	if what == "headers" {
 		result := make([]string, 0, len(s.headers))
 		for key, headers := range s.headers {

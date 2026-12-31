@@ -8,7 +8,7 @@ type Test struct {
 	Prints         []*directives.Print
 	Headers        []*directives.Header
 	Captures       []*directives.Capture
-	Asserts        []directives.AssertableSubstitutable
+	Asserts        []*directives.Assert
 	Queries        []*directives.Query
 	SubstituteList []directives.Substituteable
 	Passed         bool
@@ -21,7 +21,7 @@ func NewTest(request *directives.Request) *Test {
 		Prints:         make([]*directives.Print, 0),
 		Headers:        make([]*directives.Header, 0),
 		Captures:       make([]*directives.Capture, 0),
-		Asserts:        make([]directives.AssertableSubstitutable, 0),
+		Asserts:        make([]*directives.Assert, 0),
 		Queries:        make([]*directives.Query, 0),
 		SubstituteList: make([]directives.Substituteable, 0),
 		Passed:         true,
@@ -36,7 +36,7 @@ func (t *Test) AddHeader(header *directives.Header) {
 	t.Headers = append(t.Headers, header)
 }
 
-func (t *Test) AddAssert(assert directives.AssertableSubstitutable) {
+func (t *Test) AddAssert(assert *directives.Assert) {
 	t.Asserts = append(t.Asserts, assert)
 }
 

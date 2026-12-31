@@ -9,15 +9,17 @@ import (
 type ExecutionError struct {
 	Cause error
 	directives.Source
+	RequestInfo string
 }
 
-func NewExecutionError(cause error, source directives.Source) *ExecutionError {
+func NewExecutionError(cause error, source directives.Source, requestInfo string) *ExecutionError {
 	return &ExecutionError{
-		Cause:  cause,
-		Source: source,
+		Cause:       cause,
+		Source:      source,
+		RequestInfo: requestInfo,
 	}
 }
 
 func (e *ExecutionError) Error() string {
-	return fmt.Sprintf("execution error: %v (%s:%d: %s)\n", e.Cause, e.Filename, e.LineNumber, e.Raw)
+	return fmt.Sprintf("%s\nExecution error: %v (%s:%d: %s)\n", e.RequestInfo, e.Cause, e.Filename, e.LineNumber, e.Raw)
 }

@@ -1,8 +1,10 @@
 package directives
 
 type Capture struct {
-	Name string
-	What string
+	Name  string
+	What  string
+	Value string
+	Err   error
 	Source
 	substitutor
 }

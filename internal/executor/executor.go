@@ -7,20 +7,25 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"time"
 
 	"github.com/bushmv/H/internal/test"
 	"github.com/bushmv/H/internal/test/directives"
 )
 
 type Executor struct {
+	client http.Client
+	Err    ExecutionError
 }
 
 func NewExecutor() *Executor {
-	return &Executor{}
+	return &Executor{
+		client: http.Client{},
+	}
 }
+
 func (e *Executor) Run(tests []*test.Test) ([]*test.TestResult, error) {
 	storage := NewStorage()
-	client := http.Client{}
 	results := make([]*test.TestResult, 0, len(tests))
 	for _, t := range tests {
 		if err := Substitute(t, storage.vars); err != nil {
@@ -30,15 +35,15 @@ func (e *Executor) Run(tests []*test.Test) ([]*test.TestResult, error) {
 		if err != nil {
 			return nil, err
 		}
-		res, err := client.Do(req)
+		now := time.Now()
+		resp, err := e.client.Do(req)
+		elapsed := time.Since(now)
 		if err != nil {
 			return nil, err
 		}
-		defer res.Body.Close()
-		result, err := handleResponse(res, t, storage)
-		if err != nil {
-			return nil, err
-		}
+		defer resp.Body.Close()
+		result, err := handleResponse(resp, t, storage)
+		result.Elapsed = elapsed
 		results = append(results, result)
 		storage.SetJson(nil)
 	}
@@ -58,7 +63,7 @@ func HttpRequestFromTest(test *test.Test) (*http.Request, error) {
 	URL, err := url.Parse(test.Request.URL)
 	if err != nil {
 		err := fmt.Errorf("invalid url")
-		return nil, NewExecutionError(err, test.Request.Source)
+		return nil, NewExecutionError(err, test.Request.Source, "")
 	}
 	req := &http.Request{
 		URL:    URL,
@@ -77,21 +82,12 @@ func HttpRequestFromTest(test *test.Test) (*http.Request, error) {
 func handleResponse(res *http.Response, t *test.Test, storage *Storage) (*test.TestResult, error) {
 	saveResponse(res, storage)
 	result := test.NewTestResult(t.Request.Method, t.Request.URL, res.Status)
-	prints, err := addPrintsToResult(t, storage)
-	if err != nil {
-		return nil, err
-	}
+	prints, _ := addPrintsToResult(t, storage)
 	result.Prints = prints
-	assertResults, err := CheckAsserts(t, storage)
-	if err != nil {
-		return nil, err
-	}
+	assertResults, _ := CheckAsserts(t, storage)
 	result.Passed = verdict(assertResults)
 	result.AssertResults = assertResults
-	captures, err := CaptureVariables(t, storage)
-	if err != nil {
-		return nil, err
-	}
+	captures, _ := CaptureVariables(t, storage)
 	result.Captures = captures
 	return result, nil
 }
@@ -114,57 +110,62 @@ func saveResponse(res *http.Response, storage *Storage) error {
 	return nil
 }
 
-func addPrintsToResult(t *test.Test, storage *Storage) ([]test.PrintResult, error) {
-	prints := make([]test.PrintResult, 0, len(t.Prints))
+func addPrintsToResult(t *test.Test, storage *Storage) ([]*directives.Print, error) {
+	prints := make([]*directives.Print, 0, len(t.Prints))
 	for _, print := range t.Prints {
 		what := print.What
-		val, err := storage.Get(what)
+		value, err := storage.Get(what)
 		if err != nil {
-			return nil, NewExecutionError(err, print.Source)
+			print.Err = err
+		} else {
+			print.Value = value
 		}
-		prints = append(prints, test.PrintResult{What: print.What, Value: val})
+		prints = append(prints, print)
 	}
 	return prints, nil
 }
 
-func CheckAsserts(t *test.Test, storage *Storage) ([]*test.AssertResult, error) {
-	results := make([]*test.AssertResult, 0, len(t.Asserts))
+func CheckAsserts(t *test.Test, storage *Storage) ([]*directives.Assert, error) {
+	results := make([]*directives.Assert, 0, len(t.Asserts))
 	for _, assert := range t.Asserts {
-		switch a := assert.(type) {
-		case *directives.EqualAssert:
-			value, err := storage.Get(a.What)
-			if err != nil {
-				return nil, NewExecutionError(err, a.Source)
+		switch assert.Type {
+		case directives.EqualAssertType:
+			value, err := storage.Get(assert.What)
+			assert.Err = err
+			if err == nil {
+				assert.Actual = value
+				if assert.Expected == assert.Actual {
+					assert.Result = directives.AssertResultPassed
+				} else {
+					assert.Result = directives.AssertResultFailed
+					t.Passed = false
+				}
 			}
-			a.Value = value
-			a.Check()
-			t.Passed = t.Passed && a.Passed == directives.AssertResultPassed
-			result := test.NewAssertResult(a)
-			results = append(results, result)
+			results = append(results, assert)
 		}
 	}
 	return results, nil
 }
 
-func verdict(assertResults []*test.AssertResult) bool {
-	for _, ar := range assertResults {
-		if !ar.Passed {
+func verdict(asserts []*directives.Assert) bool {
+	for _, assert := range asserts {
+		if assert.Result != directives.AssertResultPassed {
 			return false
 		}
 	}
 	return true
 }
 
-func CaptureVariables(t *test.Test, storage *Storage) ([]string, error) {
-	captures := make([]string, 0, len(t.Captures))
+func CaptureVariables(t *test.Test, storage *Storage) ([]*directives.Capture, error) {
+	captures := make([]*directives.Capture, 0, len(t.Captures))
 	for _, capture := range t.Captures {
 		value, err := storage.Get(capture.What)
 		if err != nil {
-			return nil, NewExecutionError(err, capture.Source)
+			capture.Err = err
 		}
 		storage.SetVariable(capture.Name, value)
-		cap := fmt.Sprintf("%s = %s", capture.Name, value)
-		captures = append(captures, cap)
+		capture.Value = value
+		captures = append(captures, capture)
 	}
 	return captures, nil
 }

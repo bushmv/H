@@ -131,14 +131,18 @@ func (p *Parser) handleHeader(rest string) error {
 }
 
 func (p *Parser) handleAssert(rest string) error {
-	var assert directives.AssertableSubstitutable
+	assert := &directives.Assert{
+		Source: p.Source(),
+	}
 	var err error
 	switch {
 	case strings.Contains(rest, " == "):
 		what, expected, _ := strings.Cut(rest, " == ")
 		what = strings.TrimSpace(what)
 		expected = strings.TrimSpace(expected)
-		assert = directives.NewEqualAssert(what, expected, p.Source())
+		assert.Type = directives.EqualAssertType
+		assert.What = what
+		assert.Expected = expected
 	case strings.Contains(rest, " != "):
 		// not equal assert
 	case strings.Contains(rest, " ~= "):

@@ -1,7 +1,9 @@
 package directives
 
 type Print struct {
-	What string
+	What  string
+	Value string
+	Err   error
 	Source
 	substitutor
 }

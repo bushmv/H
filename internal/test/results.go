@@ -1,6 +1,8 @@
 package test
 
 import (
+	"time"
+
 	"github.com/bushmv/H/internal/test/directives"
 )
 
@@ -8,10 +10,11 @@ type TestResult struct {
 	Method        string
 	URL           string
 	Status        string
-	Prints        []PrintResult
-	AssertResults []*AssertResult
-	Captures      []string
+	Prints        []*directives.Print
+	AssertResults []*directives.Assert
+	Captures      []*directives.Capture
 	Passed        bool
+	Elapsed       time.Duration
 }
 
 type PrintResult struct {
@@ -24,9 +27,9 @@ func NewTestResult(method string, URL string, status string) *TestResult {
 		Method:        method,
 		URL:           URL,
 		Status:        status,
-		Prints:        make([]PrintResult, 0),
-		AssertResults: make([]*AssertResult, 0),
-		Captures:      make([]string, 0),
+		Prints:        make([]*directives.Print, 0),
+		AssertResults: make([]*directives.Assert, 0),
+		Captures:      make([]*directives.Capture, 0),
 		Passed:        false,
 	}
 }
@@ -38,15 +41,15 @@ type AssertResult struct {
 	directives.Source
 }
 
-func NewAssertResult(assert directives.Assertable) *AssertResult {
-	switch v := assert.(type) {
-	case *directives.EqualAssert:
-		return &AssertResult{
-			Passed:  v.Passed == directives.AssertResultPassed,
-			Message: v.Message(),
-			Details: v.Details(),
-			Source:  v.Source,
-		}
-	}
-	panic("unreachable")
-}
+// func NewAssertResult(assert directives.Assertable) *AssertResult {
+// 	switch v := assert.(type) {
+// 	case *directives.EqualAssert:
+// 		return &AssertResult{
+// 			Passed:  v.Passed == directives.AssertResultPassed,
+// 			Message: v.Message(),
+// 			Details: v.Details(),
+// 			Source:  v.Source,
+// 		}
+// 	}
+// 	panic("unreachable")
+// }

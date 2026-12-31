@@ -29,13 +29,13 @@ func main() {
 
 	executor := executor.NewExecutor()
 	results, err := executor.Run(tests)
+
+	view := view.NewView()
+	view.Show(results)
 	if err != nil {
 		fmt.Print(err)
 		return
 	}
-
-	view := view.NewView()
-	view.Show(results)
 }
 
 func InitConfig() *Config {
